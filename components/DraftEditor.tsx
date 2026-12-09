@@ -103,6 +103,7 @@ export const DraftEditor = forwardRef<DraftEditorHandle, DraftEditorProps>(
     },
     ref,
   ) {
+  const hasLineFeedback = lineFeedbackByIndex.size > 0;
   type StyleOp = {
     start: number;
     end: number;
@@ -677,7 +678,7 @@ export const DraftEditor = forwardRef<DraftEditorHandle, DraftEditorProps>(
           </button>
         </>
       : null}
-      {showFeedbackToggle ?
+      {showFeedbackToggle && hasLineFeedback ?
         <button
           type="button"
           onClick={() => {

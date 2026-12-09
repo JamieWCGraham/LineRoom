@@ -53,6 +53,7 @@ export function LineRoomEditorLayout({
   lyricDraftEditorRef,
   voiceNotesRef,
   persist,
+  priorVersionsContext,
   critiqueFlow,
   lyricPaneTabs,
   lineFeedbackByIndex,
@@ -63,6 +64,7 @@ export function LineRoomEditorLayout({
   handleNewVersion,
   EMPTY_LINE_FEEDBACK,
 }: LineRoomEditorViewModel) {
+  const priorVersion = priorVersionsContext[0] ?? null;
 
   const {
     mobilePane,
@@ -130,6 +132,9 @@ export function LineRoomEditorLayout({
           shareToken={songProps.initialShareToken}
           publishedFromVersionId={songProps.initialPublishedFromVersionId}
           publishedDraftText={songProps.initialPublishedDraftText}
+          pieceTitle={pieceTitle}
+          critique={critique}
+          priorVersion={priorVersion}
           onSelectVersion={(versionId) => {
             startRouteTransition(() => {
               router.push(`/song/${songProps.songId}?v=${versionId}`);
@@ -328,6 +333,9 @@ export function LineRoomEditorLayout({
                       : null
                     }
                     publishedDraftText={songProps.initialPublishedDraftText}
+                    pieceTitle={pieceTitle}
+                    critique={critique}
+                    priorVersion={priorVersion}
                     disabled={
                       deleteVersionPending ||
                       savePending ||

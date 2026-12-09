@@ -1,5 +1,6 @@
 import { SongTitleEditor } from "@/components/songs/song-title-editor";
 import { ShareLyricsButton } from "@/components/songs/share-lyrics-button";
+import type { CritiqueResult, PriorVersionContext } from "@/lib/types";
 
 export function SongVersionBar(props: {
   songId: string;
@@ -12,6 +13,9 @@ export function SongVersionBar(props: {
   shareToken: string | null;
   publishedFromVersionId: string | null;
   publishedDraftText: string | null;
+  pieceTitle: string;
+  critique: CritiqueResult | null;
+  priorVersion: PriorVersionContext | null;
   onSelectVersion: (versionId: string) => void;
   onSaveVersion: () => void;
   savePending: boolean;
@@ -119,6 +123,9 @@ export function SongVersionBar(props: {
               : null
             }
             publishedDraftText={props.publishedDraftText}
+            pieceTitle={props.pieceTitle}
+            critique={props.critique}
+            priorVersion={props.priorVersion}
             disabled={
               props.deleteVersionPending ||
               props.persistInFlight ||

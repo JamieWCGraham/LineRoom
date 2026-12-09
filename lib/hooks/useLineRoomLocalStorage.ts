@@ -42,6 +42,7 @@ export function useLineRoomLocalStorage(args: {
       const c = localStorage.getItem(LOCAL_STORAGE_KEYS.chat);
       const cr = localStorage.getItem(LOCAL_STORAGE_KEYS.critique);
       const m = localStorage.getItem(LOCAL_STORAGE_KEYS.meta);
+      const draftText = d ?? "";
       if (d !== null) setFullText(d);
       const b = localStorage.getItem(LOCAL_STORAGE_KEYS.brainstorm);
       if (b !== null) setBrainstormText(b);
@@ -58,7 +59,14 @@ export function useLineRoomLocalStorage(args: {
           setChatMessages(restored);
         }
       }
-      setCritique(parseCritiqueFromStorage(cr));
+      // Drop stale critique when the draft was cleared — otherwise an empty
+      // trial session can reopen with leftover critique results.
+      if (draftText.trim()) {
+        setCritique(parseCritiqueFromStorage(cr));
+      } else {
+        setCritique(null);
+        localStorage.removeItem(LOCAL_STORAGE_KEYS.critique);
+      }
       setMeta(parseMetaFromStorage(m));
     } catch {
       /* ignore */
