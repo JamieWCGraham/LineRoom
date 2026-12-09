@@ -39,10 +39,22 @@ function itemStrength(item: LineFeedbackItem): FeedbackStrength {
 }
 
 /** Rank for picking the strongest current note on a rewritten line. */
-function strengthRank(strength: FeedbackStrength): number {
+export function strengthRank(strength: FeedbackStrength): number {
   if (strength === "strong") return 3;
   if (strength === "promising") return 2;
   return 1;
+}
+
+/** How the rewrite moved vs prior strength (null after → lateral). */
+export function lineChangeDirection(
+  improvement: Pick<LineImprovement, "strength" | "afterStrength">,
+): "up" | "lateral" | "down" {
+  if (improvement.afterStrength == null) return "lateral";
+  const before = strengthRank(improvement.strength);
+  const after = strengthRank(improvement.afterStrength);
+  if (after > before) return "up";
+  if (after < before) return "down";
+  return "lateral";
 }
 
 function splitLines(draft: string): string[] {
@@ -135,6 +147,9 @@ function currentFeedbackForLine(
 /**
  * Find lyric lines that changed after constructive feedback on the prior version.
  * Uses the immediate prior draft + critique vs the current draft.
+ *
+ * `requireUpwardMove` (default true): only include rewrites that rose in strength.
+ * Trial /lineroom passes false so every revised line can show a before/after card.
  */
 export function findLineImprovements(args: {
   priorDraft: string;
@@ -143,6 +158,7 @@ export function findLineImprovements(args: {
   currentCritique: CritiqueResult | null;
   priorVersionNumber: number;
   currentVersionNumber: number;
+  requireUpwardMove?: boolean;
 }): LineImprovement[] {
   const {
     priorDraft,
@@ -151,6 +167,7 @@ export function findLineImprovements(args: {
     currentCritique,
     priorVersionNumber,
     currentVersionNumber,
+    requireUpwardMove = true,
   } = args;
 
   if (!priorCritique?.lineFeedback?.length) return [];
@@ -197,6 +214,50 @@ export function findLineImprovements(args: {
   const out: LineImprovement[] = [];
 
   const constructive = priorCritique.lineFeedback.filter(isConstructiveItem);
+
+  // Trial: prefer same-index before/after so repeated chorus lines still card.
+  if (!requireUpwardMove) {
+    for (const item of constructive) {
+      const feedback = item.feedback.trim();
+      if (!feedback) continue;
+      const priorIndices = resolveLineIndicesForQuote(
+        priorLines,
+        item.quotedLine,
+      );
+      for (const priorIdx of priorIndices) {
+        if (usedPrior.has(priorIdx)) continue;
+        if (priorIdx >= currentLines.length) continue;
+        const beforeLine = priorLines[priorIdx];
+        const afterLine = currentLines[priorIdx];
+        if (beforeLine == null || afterLine == null) continue;
+        const beforeNorm = normalizeLineForMatch(beforeLine);
+        const afterNorm = normalizeLineForMatch(afterLine);
+        if (!beforeNorm || beforeNorm === afterNorm) continue;
+
+        const priorStrength = itemStrength(item);
+        const afterFeedback = currentFeedbackForLine(
+          currentLines,
+          currentCritique,
+          priorIdx,
+        );
+        usedPrior.add(priorIdx);
+        usedCurrent.add(priorIdx);
+        out.push({
+          id: `v${priorVersionNumber}-v${currentVersionNumber}-${priorIdx}-${priorIdx}`,
+          priorVersionNumber,
+          currentVersionNumber,
+          beforeLine: beforeLine.trim(),
+          afterLine: afterLine.trim(),
+          feedback,
+          category: item.category,
+          strength: priorStrength,
+          afterStrength: afterFeedback.afterStrength,
+          afterPraise: afterFeedback.afterPraise,
+        });
+      }
+    }
+    if (out.length > 0) return out;
+  }
 
   for (const item of constructive) {
     const feedback = item.feedback.trim();
@@ -259,16 +320,18 @@ export function findLineImprovements(args: {
         currentCritique,
         best.index,
       );
-      // Require a confirmed upward strength move (e.g. suggestion → promising/strong).
-      // Same-tier rewrites are lateral, not shareable improvements.
       const afterStrength =
         afterFeedback.afterStrength ??
         (afterFeedback.afterPraise ? ("strong" as const) : null);
-      if (
-        afterStrength == null ||
-        strengthRank(afterStrength) <= strengthRank(priorStrength)
-      ) {
-        continue;
+      // Default: only upward moves (e.g. suggestion → promising/strong).
+      // Trial may include any rewrite so guests see the tool’s effect.
+      if (requireUpwardMove) {
+        if (
+          afterStrength == null ||
+          strengthRank(afterStrength) <= strengthRank(priorStrength)
+        ) {
+          continue;
+        }
       }
 
       usedPrior.add(priorIdx);

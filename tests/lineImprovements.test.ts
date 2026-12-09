@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { findLineImprovements } from "@/lib/songs/lineImprovements";
+import {
+  findLineImprovements,
+  lineChangeDirection,
+} from "@/lib/songs/lineImprovements";
 import type { CritiqueResult } from "@/lib/types";
 
 function critiqueWithLines(
@@ -196,5 +199,79 @@ describe("findLineImprovements", () => {
       afterStrength: "promising",
       afterPraise: "Better verb — keep sharpening the image.",
     });
+  });
+
+  it("includes same-tier rewrites when requireUpwardMove is false", () => {
+    const result = findLineImprovements({
+      priorDraft: "The neon hums a tired tone",
+      priorCritique: critiqueWithLines([
+        {
+          quotedLine: "The neon hums a tired tone",
+          feedback: "Needs more grit.",
+          category: "constructive",
+          strength: "suggestion",
+        },
+      ]),
+      currentDraft: "Neon coughs a tired tone",
+      currentCritique: critiqueWithLines([
+        {
+          quotedLine: "Neon coughs a tired tone",
+          feedback: "Still soft — try again.",
+          category: "constructive",
+          strength: "suggestion",
+        },
+      ]),
+      priorVersionNumber: 1,
+      currentVersionNumber: 2,
+      requireUpwardMove: false,
+    });
+    expect(result).toHaveLength(1);
+    expect(result[0]).toMatchObject({
+      beforeLine: "The neon hums a tired tone",
+      afterLine: "Neon coughs a tired tone",
+      afterStrength: "suggestion",
+      afterPraise: "Still soft — try again.",
+    });
+  });
+
+  it("cards a same-index edit when the old line still appears elsewhere (trial)", () => {
+    const result = findLineImprovements({
+      priorDraft: "hello there\nhello there\nother",
+      priorCritique: critiqueWithLines([
+        {
+          quotedLine: "hello there",
+          feedback: "Too plain.",
+          category: "constructive",
+          strength: "suggestion",
+        },
+      ]),
+      currentDraft: "hello world\nhello there\nother",
+      currentCritique: null,
+      priorVersionNumber: 1,
+      currentVersionNumber: 2,
+      requireUpwardMove: false,
+    });
+    expect(result.length).toBeGreaterThanOrEqual(1);
+    expect(result[0]).toMatchObject({
+      beforeLine: "hello there",
+      afterLine: "hello world",
+    });
+  });
+});
+
+describe("lineChangeDirection", () => {
+  it("classifies up, lateral, and down moves", () => {
+    expect(
+      lineChangeDirection({ strength: "suggestion", afterStrength: "promising" }),
+    ).toBe("up");
+    expect(
+      lineChangeDirection({ strength: "suggestion", afterStrength: "suggestion" }),
+    ).toBe("lateral");
+    expect(
+      lineChangeDirection({ strength: "promising", afterStrength: "suggestion" }),
+    ).toBe("down");
+    expect(
+      lineChangeDirection({ strength: "suggestion", afterStrength: null }),
+    ).toBe("lateral");
   });
 });

@@ -238,7 +238,7 @@ export function ShareLyricsButton(props: {
         className="w-full rounded-lg border border-zinc-800 bg-zinc-900/70 px-3 py-2.5 text-left transition hover:border-zinc-700 hover:bg-zinc-800/80"
       >
         <span className="block text-xs font-semibold text-zinc-100">
-          Share line improvements
+          Share lyric evolution
         </span>
         <span className="mt-0.5 block text-[0.7rem] text-zinc-500">
           Before / after cards you can share

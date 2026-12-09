@@ -112,6 +112,7 @@ export function LineRoomEditorLayout({
     dismissible: isSong,
     fillMissingEditedLineFeedback: !isSong,
     appendMissingLineFeedback: !isSong ? appendMissingLineFeedback : undefined,
+    trialIterateMode: !isSong,
     setMobilePane,
     setLyricDocPane,
     fullText,
@@ -746,6 +747,12 @@ export function LineRoomEditorLayout({
           draftText={fullText}
           critique={critique}
           priorVersion={guestTour.shareImprovements.priorVersion}
+          requireUpwardMove={!guestTour.shareImprovements.keepIterating}
+          onKeepIterating={
+            guestTour.shareImprovements.keepIterating ?
+              guestTour.keepIterating
+            : undefined
+          }
         />
       : null}
     </div>

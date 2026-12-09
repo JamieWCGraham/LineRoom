@@ -6,6 +6,7 @@ import posthog from "posthog-js";
 import { ImprovementCard } from "@/components/songs/improvement-card";
 import {
   findLineImprovements,
+  lineChangeDirection,
   type LineImprovement,
 } from "@/lib/songs/lineImprovements";
 import {
@@ -13,6 +14,8 @@ import {
   renderImprovementCardPng,
 } from "@/lib/songs/renderImprovementCard";
 import type { CritiqueResult, PriorVersionContext } from "@/lib/types";
+
+const KEEP_ITERATING_DELAY_MS = 2000;
 
 export function ShareImprovementsDialog(props: {
   open: boolean;
@@ -22,36 +25,82 @@ export function ShareImprovementsDialog(props: {
   draftText: string;
   critique: CritiqueResult | null;
   priorVersion: PriorVersionContext | null;
+  /** Trial /lineroom: include any line change, not only upward moves. */
+  requireUpwardMove?: boolean;
+  /** Trial /lineroom: return to revise step of the guided tour. */
+  onKeepIterating?: () => void;
 }) {
   const exportCardRef = useRef<HTMLElement | null>(null);
+  const requireUpwardMove = props.requireUpwardMove !== false;
+  const trialKeepIterating = Boolean(props.onKeepIterating);
   const improvements = useMemo(() => {
     if (!props.priorVersion) return [] as LineImprovement[];
-    return findLineImprovements({
+    const found = findLineImprovements({
       priorDraft: props.priorVersion.draftText,
       priorCritique: props.priorVersion.critique,
       currentDraft: props.draftText,
       currentCritique: props.critique,
       priorVersionNumber: props.priorVersion.versionNumber,
       currentVersionNumber: props.activeVersionNumber,
+      requireUpwardMove,
+    });
+    // Trial: upward moves first so lateral/negative come after the wins.
+    if (!trialKeepIterating) return found;
+    return [...found].sort((a, b) => {
+      const aUp = lineChangeDirection(a) === "up" ? 0 : 1;
+      const bUp = lineChangeDirection(b) === "up" ? 0 : 1;
+      return aUp - bUp;
     });
   }, [
     props.activeVersionNumber,
     props.critique,
     props.draftText,
     props.priorVersion,
+    requireUpwardMove,
+    trialKeepIterating,
   ]);
 
   const [index, setIndex] = useState(0);
   const [shareBusy, setShareBusy] = useState(false);
   const [shareMessage, setShareMessage] = useState<string | null>(null);
+  const [showKeepIterating, setShowKeepIterating] = useState(false);
 
   useEffect(() => {
     if (props.open) {
       setIndex(0);
       setShareMessage(null);
       setShareBusy(false);
+      setShowKeepIterating(false);
     }
   }, [props.open]);
+
+  // Trial: reveal Keep Iterating 2s after final card or first lateral/negative.
+  useEffect(() => {
+    if (!props.open || !trialKeepIterating || showKeepIterating) return;
+    if (improvements.length === 0) {
+      const t = window.setTimeout(
+        () => setShowKeepIterating(true),
+        KEEP_ITERATING_DELAY_MS,
+      );
+      return () => window.clearTimeout(t);
+    }
+    const currentItem = improvements[index];
+    if (!currentItem) return;
+    const isLast = index >= improvements.length - 1;
+    const isLateralOrDown = lineChangeDirection(currentItem) !== "up";
+    if (!isLast && !isLateralOrDown) return;
+    const t = window.setTimeout(
+      () => setShowKeepIterating(true),
+      KEEP_ITERATING_DELAY_MS,
+    );
+    return () => window.clearTimeout(t);
+  }, [
+    improvements,
+    index,
+    props.open,
+    showKeepIterating,
+    trialKeepIterating,
+  ]);
 
   const onClose = props.onClose;
   useEffect(() => {
@@ -191,19 +240,19 @@ export function ShareImprovementsDialog(props: {
       <button
         type="button"
         className="fixed inset-0 z-[200] cursor-default bg-black/70"
-        aria-label="Close line improvements"
+        aria-label="Close lyric evolution"
         onClick={props.onClose}
       />
       <div
         role="dialog"
         aria-modal="true"
-        aria-label="Share line improvements"
+        aria-label="Share lyric evolution"
         className="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[210] mx-auto flex w-[min(100%,26rem)] flex-col overflow-hidden rounded-2xl border border-zinc-700/70 bg-zinc-950 shadow-2xl sm:inset-y-auto sm:top-1/2 sm:h-[min(38rem,calc(100dvh-1.5rem))] sm:-translate-y-1/2"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 px-3.5 pb-2 pt-3">
           <div className="min-w-0">
             <h2 className="text-sm font-semibold tracking-tight text-zinc-100">
-              Share line improvements
+              Share lyric evolution
             </h2>
             <p className="truncate text-[11px] text-zinc-500">
               {props.priorVersion ?
@@ -220,6 +269,18 @@ export function ShareImprovementsDialog(props: {
           </button>
         </div>
 
+        {props.onKeepIterating && showKeepIterating ?
+          <div className="shrink-0 px-3.5 pb-2">
+            <button
+              type="button"
+              onClick={props.onKeepIterating}
+              className="w-full rounded-lg border border-emerald-500/40 bg-emerald-700/90 px-3 py-2.5 text-sm font-semibold text-emerald-50 shadow-[0_0_12px_rgba(16,185,129,0.28),0_0_24px_rgba(16,185,129,0.12)] transition hover:bg-emerald-600/90 hover:shadow-[0_0_16px_rgba(16,185,129,0.38),0_0_32px_rgba(16,185,129,0.16)]"
+            >
+              Keep Iterating
+            </button>
+          </div>
+        : null}
+
         <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-2">
           {!props.priorVersion ?
             <EmptyState
@@ -228,8 +289,16 @@ export function ShareImprovementsDialog(props: {
             />
           : improvements.length === 0 ?
             <EmptyState
-              title="No improved lines found"
-              body={`Only upward moves appear — lines that rose in strength after feedback on v${props.priorVersion.versionNumber}.`}
+              title={
+                requireUpwardMove ?
+                  "No improved lines found"
+                : "No changed lines found"
+              }
+              body={
+                requireUpwardMove ?
+                  `Only upward moves appear — lines that rose in strength after feedback on v${props.priorVersion.versionNumber}.`
+                : `Edit a highlighted line, then regenerate to see a before/after card vs v${props.priorVersion.versionNumber}.`
+              }
             />
           : current ?
             <ImprovementCard

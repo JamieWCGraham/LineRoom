@@ -31,12 +31,14 @@ type Args = {
   dismissible?: boolean;
   /**
    * Trial /lineroom only: if regenerate misses feedback on an edited line,
-   * run a line-only pass and append those notes before finishing the tour.
+   * run a line-only pass in the background (does not delay the share card).
    */
   fillMissingEditedLineFeedback?: boolean;
   appendMissingLineFeedback?: (
     focusLines: string[],
   ) => Promise<CritiqueResult | null>;
+  /** Trial /lineroom: show share cards for any line change + Keep Iterating loop. */
+  trialIterateMode?: boolean;
   setMobilePane: (pane: MobilePane) => void;
   setLyricDocPane: (pane: LyricDocPane) => void;
   fullText: string;
@@ -49,6 +51,8 @@ export type GuestShareImprovementsState = {
   open: boolean;
   priorVersion: PriorVersionContext;
   activeVersionNumber: number;
+  /** When set, dialog shows Keep Iterating (trial loop back to revise). */
+  keepIterating?: boolean;
 };
 
 export function useGuestWorkflowTour({
@@ -58,6 +62,7 @@ export function useGuestWorkflowTour({
   dismissible = true,
   fillMissingEditedLineFeedback = false,
   appendMissingLineFeedback,
+  trialIterateMode = false,
   setMobilePane,
   setLyricDocPane,
   fullText,
@@ -82,6 +87,7 @@ export function useGuestWorkflowTour({
   const sawLoadingOnGenerate = useRef(false);
   const sawLoadingOnRegenerate = useRef(false);
   const trialRegenRetryUsedRef = useRef(false);
+  const iterateVersionRef = useRef(1);
   const startSnapshotRef = useRef({ fullText, hasCritique: Boolean(critique) });
   startSnapshotRef.current = {
     fullText,
@@ -137,6 +143,7 @@ export function useGuestWorkflowTour({
     sawLoadingOnGenerate.current = false;
     sawLoadingOnRegenerate.current = false;
     trialRegenRetryUsedRef.current = false;
+    iterateVersionRef.current = 1;
   }, [enabled, persistDismiss]);
 
   // Pane routing for each step (layout phase so the tour can measure targets).
@@ -216,31 +223,42 @@ export function useGuestWorkflowTour({
         endTour();
         return;
       }
+      const priorVersionNumber = iterateVersionRef.current;
+      const currentVersionNumber = priorVersionNumber + 1;
       const improvements = findLineImprovements({
         priorDraft: baseline.draftText,
         priorCritique: baseline.critique,
         currentDraft: fullText,
         currentCritique,
-        priorVersionNumber: 1,
-        currentVersionNumber: 2,
+        priorVersionNumber,
+        currentVersionNumber,
+        requireUpwardMove: !trialIterateMode,
       });
-      if (improvements.length > 0) {
+      const editedIndices = editedLineIndicesFromSnapshots(
+        fullText,
+        lineSnapshotsRef.current,
+      );
+      const shouldOpenShare =
+        improvements.length > 0 ||
+        (trialIterateMode && editedIndices.length > 0);
+      if (shouldOpenShare) {
         setShareImprovements({
           open: true,
           priorVersion: {
-            versionNumber: 1,
+            versionNumber: priorVersionNumber,
             draftText: baseline.draftText,
             critique: baseline.critique,
           },
-          activeVersionNumber: 2,
+          activeVersionNumber: currentVersionNumber,
+          keepIterating: trialIterateMode,
         });
       }
       endTour();
     },
-    [endTour, fullText],
+    [endTour, fullText, trialIterateMode],
   );
 
-  // regenerate → optional trial line-focus append → share improvements.
+  // regenerate → open share immediately; trial line-focus runs in the background.
   useEffect(() => {
     if (!open || step !== "regenerate") return;
     if (critiqueLoading) {
@@ -251,6 +269,8 @@ export function useGuestWorkflowTour({
       return;
     }
     sawLoadingOnRegenerate.current = false;
+
+    finishAfterRegen(critique);
 
     const editedIndices = editedLineIndicesFromSnapshots(
       fullText,
@@ -263,23 +283,17 @@ export function useGuestWorkflowTour({
       editedIndices.length > 0 &&
       !editedLinesHaveFeedback(editedIndices, lineFeedbackByIndex);
 
-    if (shouldFillLines) {
-      const lines = fullText.replace(/\r\n/g, "\n").split("\n");
-      const focusLines = editedIndices
-        .map((idx) => lines[idx] ?? "")
-        .map((l) => l.trimEnd())
-        .filter((l) => l.length > 0);
-      if (focusLines.length > 0) {
-        trialRegenRetryUsedRef.current = true;
-        void (async () => {
-          const merged = await appendMissingLineFeedback?.(focusLines);
-          finishAfterRegen(merged ?? critique);
-        })();
-        return;
-      }
-    }
+    if (!shouldFillLines) return;
 
-    finishAfterRegen(critique);
+    const lines = fullText.replace(/\r\n/g, "\n").split("\n");
+    const focusLines = editedIndices
+      .map((idx) => lines[idx] ?? "")
+      .map((l) => l.trimEnd())
+      .filter((l) => l.length > 0);
+    if (focusLines.length === 0) return;
+
+    trialRegenRetryUsedRef.current = true;
+    void appendMissingLineFeedback?.(focusLines);
   }, [
     appendMissingLineFeedback,
     critique,
@@ -353,6 +367,48 @@ export function useGuestWorkflowTour({
     setShareImprovements((s) => (s ? { ...s, open: false } : null));
   }, []);
 
+  /** Trial loop: close share card and return to Step 4 revise with fresh targets. */
+  const keepIterating = useCallback(() => {
+    if (!trialIterateMode || !critique) return;
+    setShareImprovements(null);
+    iterateVersionRef.current += 1;
+    baselineRef.current = {
+      draftText: fullText,
+      critique,
+    };
+    const lines = fullText.replace(/\r\n/g, "\n").split("\n");
+    const snaps = new Map<number, string>();
+    const targets: number[] = [];
+    for (const [idx, notes] of lineFeedbackByIndex) {
+      if (!notes.some((n) => isRevisionStrength(n.strength))) continue;
+      snaps.set(idx, lines[idx] ?? "");
+      targets.push(idx);
+    }
+    targets.sort((a, b) => a - b);
+    if (targets.length === 0) {
+      // Nothing left to revise — leave the tour finished.
+      lineSnapshotsRef.current = snaps;
+      setDismissed(true);
+      return;
+    }
+    lineSnapshotsRef.current = snaps;
+    trialRegenRetryUsedRef.current = false;
+    setHasRevised(false);
+    setReviseTargets(targets);
+    setReviseCursor(0);
+    setDismissed(false);
+    setMobilePane("draft");
+    setLyricDocPane("draft");
+    setStep("revise");
+  }, [
+    critique,
+    fullText,
+    lineFeedbackByIndex,
+    setLyricDocPane,
+    setMobilePane,
+    trialIterateMode,
+  ]);
+
   // Wait after first draft content before offering continue (centered prompt).
   const hasDraftContent = fullText.trim().length > 0;
   useEffect(() => {
@@ -401,5 +457,6 @@ export function useGuestWorkflowTour({
     dismiss,
     shareImprovements,
     closeShareImprovements,
+    keepIterating,
   };
 }

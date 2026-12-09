@@ -212,7 +212,7 @@ export const ImprovementCard = forwardRef<
             noteLabel="Feedback"
             tone={beforeTone}
             variant={variant}
-            noteClamp={isIg ? "" : "line-clamp-3"}
+            noteClamp=""
           />
 
           <div
@@ -255,7 +255,7 @@ export const ImprovementCard = forwardRef<
             noteLabel="Why it works"
             tone={afterTone}
             variant={variant}
-            noteClamp={isIg ? "" : "line-clamp-2"}
+            noteClamp=""
             emphasizeLyric
           />
         </div>
