@@ -158,6 +158,18 @@ export const critiqueRequestSchema = z.object({
   priorSongVersionCompared: z.number().int().positive().nullable().optional(),
 });
 
+/** Trial /lineroom: line-only critique for edited lines missing feedback. */
+export const lineFocusCritiqueRequestSchema = z.object({
+  fullText: z.string().min(1),
+  focusLines: z.array(z.string().min(1).max(500)).min(1).max(12),
+  title: z.string().optional(),
+  genre: z.string().optional(),
+});
+
+export const lineFocusCritiqueResponseSchema = z.object({
+  lineFeedback: z.array(lineFeedbackItemSchema).min(1).max(24),
+});
+
 export const draftRecordingMetaSchema = z.object({
   id: z.string().uuid(),
   name: z.string().min(1).max(120),

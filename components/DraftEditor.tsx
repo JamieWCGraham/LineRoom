@@ -11,6 +11,7 @@ import {
   useRef,
   useState,
 } from "react";
+import { createPortal } from "react-dom";
 import type { LineAnnotation } from "@/lib/lineAnnotations";
 import {
   clampTooltipToViewport,
@@ -73,7 +74,7 @@ const TEXTAREA_CLASSES_BASE =
 
 /** Synthetic overlay: hide glyphs in WebKit once backdrop is mounted (caret stays visible). */
 const TEXTAREA_TRANSPARENT_GLYPHS =
-  "[-webkit-text-fill-color:transparent] [color:rgb(244_244_245)] placeholder:[-webkit-text-fill-color:rgb(161_161_170_/_0.45)]";
+  "[-webkit-text-fill-color:transparent] [color:transparent] placeholder:[-webkit-text-fill-color:rgb(161_161_170_/_0.45)]";
 
 type LineHighlightTier = "suggestion" | "promising" | "strong";
 
@@ -524,17 +525,19 @@ export const DraftEditor = forwardRef<DraftEditorHandle, DraftEditorProps>(
         setTooltip(null);
         return;
       }
+      // One note per line — prefer the newest (last) annotation.
+      const note = notes[notes.length - 1]!;
       const tier: LineHighlightTier =
-        notes.some((n) => n.strength === "suggestion") ? "suggestion"
-        : notes.some((n) => n.strength === "promising") ? "promising"
+        note.strength === "suggestion" ? "suggestion"
+        : note.strength === "promising" ? "promising"
         : "strong";
-      const entries: TooltipFeedbackEntry[] = notes.map((note) => {
-        const label =
-          note.strength === "strong" ? "Strong"
-          : note.strength === "promising" ? "Promising"
-          : "Suggestion";
-        return { label, feedback: note.feedback };
-      });
+      const label =
+        note.strength === "strong" ? "Strong"
+        : note.strength === "promising" ? "Promising"
+        : "Suggestion";
+      const entries: TooltipFeedbackEntry[] = [
+        { label, feedback: note.feedback },
+      ];
       setTooltip({ anchorX, anchorY, tier, entries });
     },
     [lineFeedbackByIndex, showHighlights],
@@ -842,7 +845,15 @@ export const DraftEditor = forwardRef<DraftEditorHandle, DraftEditorProps>(
             fontSize: `${uiFontSize}px`,
             lineHeight: 1.625,
             colorScheme: "dark",
+            ...(paintReady ?
+              {
+                color: "transparent",
+                WebkitTextFillColor: "transparent",
+              }
+            : {}),
           }}
+          // Spellcheck underlines leak through transparent glyphs as "floating" text.
+          spellCheck={!paintReady}
           onTouchStart={(e) => {
             if (e.touches.length !== 1) return;
             const t = e.touches[0];
@@ -899,31 +910,37 @@ export const DraftEditor = forwardRef<DraftEditorHandle, DraftEditorProps>(
           }}
           placeholder={placeholder}
           aria-label={textInputAriaLabel}
-          spellCheck
         />
       </div>
-      {tooltip ? (
-        <div
-          ref={tooltipPopoverRef}
-          className={`pointer-events-none fixed z-[100] max-h-64 max-w-sm min-w-0 overflow-y-auto rounded-lg border-2 bg-zinc-900/95 p-3 text-xs leading-relaxed text-zinc-200 shadow-xl backdrop-blur-sm ${
-            tooltip.tier === "suggestion" ? "border-violet-500/75"
-            : tooltip.tier === "promising" ? "border-blue-500/75"
-            : "border-green-600/75"
-          }`}
-        >
-          {tooltip.entries.map((entry, i) => (
-            <div
-              key={i}
-              className={i > 0 ? "mt-3 border-t border-zinc-600/40 pt-3" : undefined}
-            >
-              <div className="font-semibold text-zinc-100">{entry.label}</div>
-              <div className="mt-1 whitespace-pre-wrap break-words text-zinc-200/95">
-                {entry.feedback}
+      {tooltip && typeof document !== "undefined" ?
+        createPortal(
+          <div
+            ref={tooltipPopoverRef}
+            className={`pointer-events-none fixed z-[220] max-h-64 max-w-sm min-w-0 overflow-y-auto rounded-xl border-2 bg-zinc-950 p-4 text-sm leading-relaxed text-zinc-200 shadow-xl ${
+              tooltip.tier === "suggestion" ? "border-violet-400"
+              : tooltip.tier === "promising" ? "border-blue-400"
+              : "border-emerald-500"
+            }`}
+          >
+            {tooltip.entries.map((entry, i) => (
+              <div
+                key={i}
+                className={
+                  i > 0 ? "mt-3 border-t border-zinc-700/60 pt-3" : undefined
+                }
+              >
+                <div className="text-xs font-semibold uppercase tracking-wide text-zinc-100">
+                  {entry.label}
+                </div>
+                <div className="mt-1.5 whitespace-pre-wrap break-words text-zinc-200">
+                  {entry.feedback}
+                </div>
               </div>
-            </div>
-          ))}
-        </div>
-      ) : null}
+            ))}
+          </div>,
+          document.body,
+        )
+      : null}
 
       {addToChatAnchor && addToChatEnabled && onAddSelectionToChat ?
         <div

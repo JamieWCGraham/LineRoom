@@ -11,6 +11,8 @@ export type LineRoomEditorSongProps = {
   mode: "song";
   songId: string;
   songTitle: string;
+  /** Total songs owned by the user (for newcomer workflow tour). */
+  userSongCount: number;
   versions: Array<{ id: string; versionNumber: number; createdAt: string }>;
   priorVersionsContext: PriorVersionContext[];
   activeVersionNumber: number;

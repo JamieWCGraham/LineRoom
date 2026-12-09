@@ -67,4 +67,29 @@ describe("buildLineFeedbackByIndex", () => {
     expect(map.get(1)?.length).toBe(1);
     expect(map.get(0)?.[0]?.feedback).toBe("dup");
   });
+
+  it("keeps only the latest note when multiple items resolve to the same line", () => {
+    const draft = "same line\nother";
+    const map = buildLineFeedbackByIndex(draft, [
+      {
+        quotedLine: "same line",
+        feedback: "old note",
+        category: "constructive",
+        strength: "suggestion",
+      },
+      {
+        quotedLine: "same line",
+        feedback: "new note",
+        category: "constructive",
+        strength: "suggestion",
+      },
+    ]);
+    expect(map.get(0)).toEqual([
+      {
+        feedback: "new note",
+        category: "constructive",
+        strength: "suggestion",
+      },
+    ]);
+  });
 });

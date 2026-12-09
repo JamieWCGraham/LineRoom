@@ -2,11 +2,7 @@
 
 import { useEffect } from "react";
 import type { ChatMessage, CritiqueMeta, CritiqueResult } from "@/lib/types";
-import {
-  LOCAL_STORAGE_KEYS,
-  parseCritiqueFromStorage,
-  parseMetaFromStorage,
-} from "@/lib/songs/persist";
+import { LOCAL_STORAGE_KEYS } from "@/lib/songs/persist";
 
 export function useLineRoomLocalStorage(args: {
   enabled: boolean;
@@ -37,41 +33,31 @@ export function useLineRoomLocalStorage(args: {
 
   useEffect(() => {
     if (!enabled) return;
+    // Trial widget (/lineroom): always start empty on full page load / refresh.
+    // In-session edits still persist via the write effects below so soft remounts
+    // keep working until the next hard refresh.
     try {
-      const d = localStorage.getItem(LOCAL_STORAGE_KEYS.draft);
-      const c = localStorage.getItem(LOCAL_STORAGE_KEYS.chat);
-      const cr = localStorage.getItem(LOCAL_STORAGE_KEYS.critique);
-      const m = localStorage.getItem(LOCAL_STORAGE_KEYS.meta);
-      const draftText = d ?? "";
-      if (d !== null) setFullText(d);
-      const b = localStorage.getItem(LOCAL_STORAGE_KEYS.brainstorm);
-      if (b !== null) setBrainstormText(b);
-      if (c !== null) {
-        const parsed = JSON.parse(c) as unknown;
-        if (Array.isArray(parsed)) {
-          const restored = parsed.filter(
-            (msg): msg is ChatMessage =>
-              typeof msg === "object" &&
-              msg !== null &&
-              (msg.role === "user" || msg.role === "assistant") &&
-              typeof msg.content === "string",
-          );
-          setChatMessages(restored);
-        }
-      }
-      // Drop stale critique when the draft was cleared — otherwise an empty
-      // trial session can reopen with leftover critique results.
-      if (draftText.trim()) {
-        setCritique(parseCritiqueFromStorage(cr));
-      } else {
-        setCritique(null);
-        localStorage.removeItem(LOCAL_STORAGE_KEYS.critique);
-      }
-      setMeta(parseMetaFromStorage(m));
+      localStorage.removeItem(LOCAL_STORAGE_KEYS.draft);
+      localStorage.removeItem(LOCAL_STORAGE_KEYS.brainstorm);
+      localStorage.removeItem(LOCAL_STORAGE_KEYS.chat);
+      localStorage.removeItem(LOCAL_STORAGE_KEYS.critique);
+      localStorage.removeItem(LOCAL_STORAGE_KEYS.meta);
     } catch {
       /* ignore */
     }
-  }, [enabled, setBrainstormText, setChatMessages, setCritique, setFullText, setMeta]);
+    setFullText("");
+    setBrainstormText("");
+    setChatMessages([]);
+    setCritique(null);
+    setMeta({ title: "", similarArtists: "", genre: "" });
+  }, [
+    enabled,
+    setBrainstormText,
+    setChatMessages,
+    setCritique,
+    setFullText,
+    setMeta,
+  ]);
 
   useEffect(() => {
     if (!enabled) return;

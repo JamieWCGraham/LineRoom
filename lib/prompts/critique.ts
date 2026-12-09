@@ -243,6 +243,50 @@ ${input.fullText}
 ---`;
 }
 
+/** Compact prompt for trial line-only fill-in (not a full critique). */
+export function buildLineFocusUserPayload(input: {
+  fullText: string;
+  focusLines: string[];
+  title?: string;
+  genre?: string;
+}): string {
+  const focusLines = input.focusLines
+    .map((l) => l.replace(/\r\n/g, "\n").trimEnd())
+    .filter((l) => l.length > 0);
+  return `The writer revised specific lines in this draft. Produce ONLY line-level feedback for those lines (not a full critique).
+
+Piece title: ${input.title?.trim() || "(untitled)"}
+Genre (user-provided): ${input.genre?.trim() || "(unspecified)"}
+
+Lines that MUST each receive one lineFeedback entry (quotedLine = full physical line, character-for-character from the draft):
+${focusLines.map((l, i) => `${i + 1}. "${l}"`).join("\n")}
+
+Full draft (for context; only quote the required lines above):
+---
+${input.fullText}
+---
+
+Return a JSON object with this shape only:
+{
+  "lineFeedback": [
+    {
+      "quotedLine": string,
+      "feedback": string,
+      "category": "praise" | "constructive",
+      "strength": "strong" | "promising" | "suggestion"
+    }
+  ]
+}
+
+Rules:
+- Include at least one entry per required line.
+- quotedLine must match the draft line exactly.
+- feedback should evaluate how the revision lands in context of the surrounding draft.
+- No markdown, no extra keys, no overall scores.`;
+}
+
+export const LINE_FOCUS_SYSTEM_INSTRUCTIONS = `You are a tough expert songwriting critic. Return ONLY valid JSON for lineFeedback on the requested lines. Be concrete and specific. Do not critique the whole song.`;
+
 export const CRITIQUE_JSON_INSTRUCTIONS = `
 
 # ROLE:

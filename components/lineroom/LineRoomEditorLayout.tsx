@@ -17,6 +17,7 @@ import { GuestWorkflowTour } from "@/components/lineroom/GuestWorkflowTour";
 import { SongTitleEditor } from "@/components/songs/song-title-editor";
 import { SongVersionBar } from "@/components/lineroom/SongVersionBar";
 import { ShareLyricsButton } from "@/components/songs/share-lyrics-button";
+import { ShareImprovementsDialog } from "@/components/songs/share-improvements-dialog";
 import { useGuestBannerMobileOffset } from "@/lib/hooks/useGuestBannerMobileOffset";
 import { useGuestWorkflowTour } from "@/lib/hooks/useGuestWorkflowTour";
 import {
@@ -74,6 +75,7 @@ export function LineRoomEditorLayout({
     mobileTitleEditorOpen,
     setMobileTitleEditorOpen,
     lyricDocPane,
+    setLyricDocPane,
   } = layout;
 
   const {
@@ -84,6 +86,7 @@ export function LineRoomEditorLayout({
     setPaywallOpen,
     quotaBadge,
     requestCritique,
+    appendMissingLineFeedback,
   } = critiqueFlow;
 
   const persistInFlight = persist.persistInFlight;
@@ -97,10 +100,24 @@ export function LineRoomEditorLayout({
     guestBannerRef,
     showGuestBanner,
   );
+  // Trial /lineroom always coaches the workflow. Signed-in newcomers (≤1 song)
+  // get the same coach on their song until they dismiss it.
+  const newcomerSongTour =
+    isSong && !isGuest && (songProps?.userSongCount ?? 99) <= 1;
+  const workflowTourEnabled = !isSong || newcomerSongTour;
   const guestTour = useGuestWorkflowTour({
-    enabled: isGuest && !isSong,
+    enabled: workflowTourEnabled,
     paused: paywallOpen,
+    persistDismiss: newcomerSongTour,
+    dismissible: isSong,
+    fillMissingEditedLineFeedback: !isSong,
+    appendMissingLineFeedback: !isSong ? appendMissingLineFeedback : undefined,
     setMobilePane,
+    setLyricDocPane,
+    fullText,
+    critique,
+    critiqueLoading,
+    lineFeedbackByIndex,
   });
 
   return (
@@ -353,7 +370,10 @@ export function LineRoomEditorLayout({
         </div>
       ) : null}
       <main className="mx-auto flex min-h-0 w-full max-w-[1920px] flex-1 flex-col overflow-hidden overscroll-y-contain gap-6 p-4 pb-4 max-lg:gap-0 max-lg:overscroll-none max-lg:p-0 max-lg:pb-[calc(4.25rem+env(safe-area-inset-bottom))] max-lg:pt-2 lg:grid lg:grid-cols-[minmax(260px,320px)_minmax(0,1.35fr)_minmax(240px,320px)] lg:gap-6 lg:p-6 lg:pb-6">
-        <section className={`${mobilePane === "critique" ? "flex" : "hidden"} min-h-0 flex-1 flex-col overflow-hidden border-t border-zinc-800/80 px-4 pt-4 max-lg:px-0 max-lg:pt-0 lg:min-h-0 lg:flex lg:border-r lg:border-t-0 lg:border-zinc-800/80 lg:px-0 lg:pr-5 lg:pt-0`}>
+        <section
+          data-tour-target="critique-panel"
+          className={`${mobilePane === "critique" ? "flex" : "hidden"} min-h-0 flex-1 flex-col overflow-hidden border-t border-zinc-800/80 px-4 pt-4 max-lg:px-0 max-lg:pt-0 lg:min-h-0 lg:flex lg:border-r lg:border-t-0 lg:border-zinc-800/80 lg:px-0 lg:pr-5 lg:pt-0`}
+        >
           {critique || critiqueLoading ?
             <CritiqueDisplayPanel
               critique={critique}
@@ -702,10 +722,32 @@ export function LineRoomEditorLayout({
       <GuestWorkflowTour
         open={guestTour.open}
         step={guestTour.step}
-        onNext={guestTour.next}
+        activeReviseLineIdx={guestTour.activeReviseLineIdx}
+        reviseIndex={guestTour.reviseIndex}
+        reviseTotal={guestTour.reviseTotal}
+        primaryEnabled={guestTour.primaryEnabled}
+        activeLineEdited={guestTour.activeLineEdited}
+        isLastReviseLine={guestTour.isLastReviseLine}
+        dismissible={guestTour.dismissible}
+        layoutEpoch={`${mobilePane}:${lyricDocPane}`}
+        contentEpoch={guestTour.step === "revise" ? fullText : ""}
+        onPrimary={guestTour.primary}
+        onSkipLine={guestTour.skipLine}
+        onNextLine={guestTour.nextLine}
         onBack={guestTour.back}
         onDismiss={guestTour.dismiss}
       />
+      {guestTour.shareImprovements ?
+        <ShareImprovementsDialog
+          open={guestTour.shareImprovements.open}
+          onClose={guestTour.closeShareImprovements}
+          pieceTitle={pieceTitle || "Untitled"}
+          activeVersionNumber={guestTour.shareImprovements.activeVersionNumber}
+          draftText={fullText}
+          critique={critique}
+          priorVersion={guestTour.shareImprovements.priorVersion}
+        />
+      : null}
     </div>
   );
 }

@@ -27,7 +27,8 @@ const MAX_REWRITE_SIMILARITY = 0.985;
 
 function isConstructiveItem(item: LineFeedbackItem): boolean {
   if (item.category === "constructive") return true;
-  return item.strength === "suggestion";
+  // Blue + purple revision targets from the draft highlights.
+  return item.strength === "suggestion" || item.strength === "promising";
 }
 
 function itemStrength(item: LineFeedbackItem): FeedbackStrength {
@@ -104,20 +105,27 @@ function currentFeedbackForLine(
 
   let afterStrength: FeedbackStrength | null = null;
   let afterPraise: string | null = null;
+  let afterNoteRank = -1;
 
   for (const item of currentCritique.lineFeedback) {
     const indices = resolveLineIndicesForQuote(currentLines, item.quotedLine);
     if (!indices.includes(lineIndex)) continue;
     const strength = itemStrength(item);
+    const rank = strengthRank(strength);
     if (
       afterStrength == null ||
-      strengthRank(strength) > strengthRank(afterStrength)
+      rank > strengthRank(afterStrength)
     ) {
       afterStrength = strength;
     }
-    if (item.category === "praise") {
-      const note = item.feedback.trim();
-      if (note) afterPraise = note;
+    // Prefer the strongest note; on a tie prefer praise. Include promising/blue
+    // feedback even when category is still "constructive".
+    const note = item.feedback.trim();
+    if (!note) continue;
+    const noteRank = rank * 2 + (item.category === "praise" ? 1 : 0);
+    if (noteRank > afterNoteRank) {
+      afterNoteRank = noteRank;
+      afterPraise = note;
     }
   }
 

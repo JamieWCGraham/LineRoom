@@ -10,6 +10,7 @@ import {
 } from "@/lib/songs/actions";
 import { buildAutosavePayloadString } from "@/lib/songs/persist";
 import { track } from "@/lib/analytics";
+import { resolveLineIndicesForQuote } from "@/lib/lineAnnotations";
 import type {
   ChatMessage,
   CritiqueMeta,
@@ -283,6 +284,66 @@ export function useCritiqueFlow(args: UseCritiqueFlowArgs) {
     [critiqueAccess, runCritique],
   );
 
+  /**
+   * Trial helper: line-only model pass for edited lines missing feedback,
+   * then append into the current critique (does not re-run a full critique).
+   */
+  const appendMissingLineFeedback = useCallback(
+    async (focusLines: string[]) => {
+      const cleaned = focusLines.map((l) => l.trimEnd()).filter(Boolean);
+      const current = args.critique;
+      if (!current || cleaned.length === 0 || !args.fullText.trim()) {
+        return null;
+      }
+      try {
+        const res = await fetch("/api/critique/line-focus", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            fullText: args.fullText,
+            focusLines: cleaned,
+            title: args.pieceTitle,
+            genre: args.meta.genre,
+          }),
+        });
+        const data = (await res.json().catch(() => ({}))) as {
+          error?: string;
+          lineFeedback?: CritiqueResult["lineFeedback"];
+        };
+        if (!res.ok || !data.lineFeedback?.length) {
+          return null;
+        }
+        const additions = data.lineFeedback.filter((i) => Boolean(i.quotedLine));
+        if (additions.length === 0) return current;
+        const lines = args.fullText.replace(/\r\n/g, "\n").split("\n");
+        const focusNorm = new Set(
+          cleaned.map((l) => l.replace(/\s+/g, " ").trim().toLowerCase()),
+        );
+        // Drop prior notes that still resolve onto a focus line so the new
+        // line-focus result replaces them instead of stacking in the tooltip.
+        const retained = current.lineFeedback.filter((item) => {
+          const idxs = resolveLineIndicesForQuote(lines, item.quotedLine);
+          if (idxs.some((idx) => focusNorm.has(
+            (lines[idx] ?? "").replace(/\s+/g, " ").trim().toLowerCase(),
+          ))) {
+            return false;
+          }
+          const q = item.quotedLine.replace(/\s+/g, " ").trim().toLowerCase();
+          return !focusNorm.has(q);
+        });
+        const merged: CritiqueResult = {
+          ...current,
+          lineFeedback: [...retained, ...additions],
+        };
+        args.setCritique(merged);
+        return merged;
+      } catch {
+        return null;
+      }
+    },
+    [args],
+  );
+
   return {
     critiqueLoading,
     critiqueError,
@@ -292,5 +353,6 @@ export function useCritiqueFlow(args: UseCritiqueFlowArgs) {
     quotaBadge,
     requestCritique,
     runCritique,
+    appendMissingLineFeedback,
   };
 }

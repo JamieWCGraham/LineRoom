@@ -142,10 +142,10 @@ export function buildLineFeedbackByIndex(
         (item.category === "praise" ? "strong" : "suggestion"),
     };
 
+    // Last item that resolves to a line wins. Avoids stacked notes when the
+    // model double-comments a repeated lyric or a later pass replaces a note.
     for (const idx of indices) {
-      const list = map.get(idx) ?? [];
-      list.push(annotation);
-      map.set(idx, list);
+      map.set(idx, [annotation]);
     }
   }
   return map;

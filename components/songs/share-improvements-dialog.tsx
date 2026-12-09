@@ -190,7 +190,7 @@ export function ShareImprovementsDialog(props: {
     <>
       <button
         type="button"
-        className="fixed inset-0 z-[140] cursor-default bg-black/70"
+        className="fixed inset-0 z-[200] cursor-default bg-black/70"
         aria-label="Close line improvements"
         onClick={props.onClose}
       />
@@ -198,7 +198,7 @@ export function ShareImprovementsDialog(props: {
         role="dialog"
         aria-modal="true"
         aria-label="Share line improvements"
-        className="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[150] mx-auto flex w-[min(100%,26rem)] flex-col overflow-hidden rounded-2xl border border-zinc-700/70 bg-zinc-950 shadow-2xl sm:inset-y-auto sm:top-1/2 sm:h-[min(38rem,calc(100dvh-1.5rem))] sm:-translate-y-1/2"
+        className="fixed inset-x-3 top-[max(0.75rem,env(safe-area-inset-top))] bottom-[max(0.75rem,env(safe-area-inset-bottom))] z-[210] mx-auto flex w-[min(100%,26rem)] flex-col overflow-hidden rounded-2xl border border-zinc-700/70 bg-zinc-950 shadow-2xl sm:inset-y-auto sm:top-1/2 sm:h-[min(38rem,calc(100dvh-1.5rem))] sm:-translate-y-1/2"
       >
         <div className="flex shrink-0 items-center justify-between gap-3 px-3.5 pb-2 pt-3">
           <div className="min-w-0">

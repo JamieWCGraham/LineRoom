@@ -194,6 +194,7 @@ describe("findLineImprovements", () => {
     expect(result[0]).toMatchObject({
       strength: "suggestion",
       afterStrength: "promising",
+      afterPraise: "Better verb — keep sharpening the image.",
     });
   });
 });
